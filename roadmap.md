@@ -1,0 +1,2 @@
+- [ ] Build the ScopeGuard AI four-view interface from the supplied Codegeist brief, with mock-only behavior and no paid integrations.
+- [ ] Verify the primary audit interaction, responsive presentation, tests, and preview build.
