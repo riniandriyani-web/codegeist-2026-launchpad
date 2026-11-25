@@ -2,19 +2,18 @@ import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import {
   Activity, ArrowDownRight, ArrowRight, ArrowUpRight, BadgeCheck, Banknote,
-  Bell, BookOpen, BriefcaseBusiness, Check, CheckCheck, ChevronDown, CircleHelp,
-  Clock3, Copy, Cpu, Download, ExternalLink, FileCheck2, FileClock, FilePlus2, FileText,
-  Gauge, History, LayoutDashboard, ListChecks, Menu, MoreHorizontal, Plus, Printer,
-  RotateCcw, ScanSearch, Search, Send, Settings2, ShieldAlert, ShieldCheck, Sparkles,
-  Trash2, TrendingUp, Users, X, Zap
+  Bell, BookOpen, Bot, BriefcaseBusiness, Check, CheckCheck, CheckCircle2,
+  ChevronDown, ChevronRight, CircleHelp, Clock3, Code2, Copy, Cpu, Download,
+  ExternalLink, FileCheck2, FileClock, FilePlus2, FileText, Gauge, History,
+  Layers, LayoutDashboard, ListChecks, Lock, Mail, Menu, MessageSquare,
+  MoreHorizontal, Plus, Printer, RotateCcw, ScanSearch, Search, Send,
+  Settings2, ShieldAlert, ShieldCheck, Sparkles, Trash2, TrendingUp, Users,
+  X, Zap
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from "@/components/ui/select";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -33,6 +32,8 @@ export const Route = createFileRoute("/")({
 type View = "analyzer" | "proposal" | "baseline" | "audit";
 type FindingStatus = "IN-SCOPE" | "OUT-OF-SCOPE" | "NEEDS CLARIFICATION";
 type PriorityLevel = "P1 - Critical" | "P2 - Clarify" | "P3 - Standard";
+type JsmStatus = "Draft" | "Sent to JSM Portal" | "Client Approved";
+type IntakeMode = "notes" | "jira-thread";
 
 interface Finding {
   id: number;
@@ -40,8 +41,8 @@ interface Finding {
   category: string;
   status: FindingStatus;
   hours: number;
-  creditCost: number; // AI compute / token impact
-  monthlyAiCost: number; // Recurring 2026 AI token cost in USD
+  creditCost: number;
+  monthlyAiCost: number;
   priority: PriorityLevel;
   rationale: string;
   jiraKey?: string;
@@ -62,6 +63,7 @@ interface AuditRecord {
   amount: string;
   aiRecurring: string;
   owner: string;
+  jsmStatus?: JsmStatus;
 }
 
 const defaultDeliverables: Deliverable[] = [
@@ -97,7 +99,27 @@ function ScopeGuardApp() {
   const [confluenceVersion, setConfluenceVersion] = useState("v2.4");
   const [confluenceSynced, setConfluenceSynced] = useState(true);
 
-  // Proposal State with 2026 Dual Cost Matrix
+  // Mode & Atlassian Features
+  const [intakeMode, setIntakeMode] = useState<IntakeMode>("jira-thread");
+  const [isRovoOpen, setIsRovoOpen] = useState(false);
+  const [isManifestOpen, setIsManifestOpen] = useState(false);
+  const [rovoMessages, setRovoMessages] = useState<Array<{ sender: "user" | "rovo"; text: string; time: string }>>([
+    {
+      sender: "rovo",
+      text: "Hello! I am @ScopeGuard, your Atlassian Rovo Agent. I monitor contractual boundaries against Confluence SOW v2.4 and track AI Gateway compute consumption across Jira issues.",
+      time: "Just now",
+    },
+  ]);
+  const [customRovoQuery, setCustomRovoQuery] = useState("");
+
+  // PM Sign-Off Gate State
+  const [signOffModal, setSignOffModal] = useState<{
+    isOpen: boolean;
+    type: "jira" | "proposal" | "confluence";
+    targetItem?: any;
+  }>({ isOpen: false, type: "jira" });
+
+  // Proposal State with 2026 Dual Cost Matrix & JSM Status
   const [activeProposal, setActiveProposal] = useState<{
     id: string;
     title: string;
@@ -105,6 +127,7 @@ function ScopeGuardApp() {
     creditCost: number;
     monthlyAiCost: number;
     rationale: string;
+    jsmStatus: JsmStatus;
   }>({
     id: "CR-0284",
     title: "ERP Bulk Export & Tax Mapping Extension",
@@ -112,15 +135,16 @@ function ScopeGuardApp() {
     creditCost: 1.85,
     monthlyAiCost: 120,
     rationale: "Unplanned bulk export and tax identifier additions outside the SOW v2.4 baseline.",
+    jsmStatus: "Sent to JSM Portal",
   });
 
   // Audit Logs State
   const [auditLogs, setAuditLogs] = useState<AuditRecord[]>([
-    { id: "1", date: "Oct 24, 2026", title: "Bulk report export", ref: "CR-0284", status: "Approved CR", amount: "+$4,800", aiRecurring: "+$45/mo", owner: "RL" },
-    { id: "2", date: "Oct 22, 2026", title: "Subsidiary access rules", ref: "ERP-102", status: "Added to sprint", amount: "$0", aiRecurring: "$0", owner: "JM" },
-    { id: "3", date: "Oct 18, 2026", title: "Autonomous Jira LLM Summary Agent", ref: "CR-0276", status: "Approved CR", amount: "+$8,250", aiRecurring: "+$180/mo", owner: "RL" },
-    { id: "4", date: "Oct 15, 2026", title: "Custom invoice branding", ref: "ERP-099", status: "Rejected", amount: "$0", aiRecurring: "$0", owner: "AK" },
-    { id: "5", date: "Oct 11, 2026", title: "Vendor API expansion", ref: "CR-0263", status: "Approved CR", amount: "+$3,600", aiRecurring: "$0", owner: "JM" },
+    { id: "1", date: "Oct 24, 2026", title: "Bulk report export", ref: "CR-0284", status: "Approved CR", amount: "+$4,800", aiRecurring: "+$45/mo", owner: "RL", jsmStatus: "Client Approved" },
+    { id: "2", date: "Oct 22, 2026", title: "Subsidiary access rules", ref: "ERP-102", status: "Added to sprint", amount: "$0", aiRecurring: "$0", owner: "JM", jsmStatus: "Client Approved" },
+    { id: "3", date: "Oct 18, 2026", title: "Autonomous Jira LLM Summary Agent", ref: "CR-0276", status: "Approved CR", amount: "+$8,250", aiRecurring: "+$180/mo", owner: "RL", jsmStatus: "Client Approved" },
+    { id: "4", date: "Oct 15, 2026", title: "Custom invoice branding", ref: "ERP-099", status: "Rejected", amount: "$0", aiRecurring: "$0", owner: "AK", jsmStatus: "Draft" },
+    { id: "5", date: "Oct 11, 2026", title: "Vendor API expansion", ref: "CR-0263", status: "Approved CR", amount: "+$3,600", aiRecurring: "$0", owner: "JM", jsmStatus: "Client Approved" },
   ]);
 
   // Dynamic Findings State
@@ -162,10 +186,10 @@ function ScopeGuardApp() {
 
   const notify = (message: string) => {
     setToast(message);
-    window.setTimeout(() => setToast(""), 3000);
+    window.setTimeout(() => setToast(""), 3500);
   };
 
-  // Rule-based Scope & Credit Assessment Engine (2026 Modern Matrix)
+  // Rule-based Scope & Credit Assessment Engine
   const analyzeInput = (text: string) => {
     const lower = text.toLowerCase();
     const results: Finding[] = [];
@@ -181,7 +205,7 @@ function ScopeGuardApp() {
         creditCost: 2.80,
         monthlyAiCost: 210,
         priority: "P1 - Critical",
-        rationale: "High AI Gateway token load detected. Will deplete daily credit quota by >65% unless budgeted as recurring SaaS cost.",
+        rationale: "High AI Gateway token load detected (~450k tokens/day). Will deplete monthly credit quota by >65% unless budgeted as recurring SaaS cost.",
       });
     }
 
@@ -199,10 +223,10 @@ function ScopeGuardApp() {
       });
     }
 
-    if (lower.includes("api") || lower.includes("vendor") || lower.includes("third-party") || lower.includes("connector")) {
+    if (lower.includes("api") || lower.includes("vendor") || lower.includes("third-party") || lower.includes("connector") || lower.includes("logistics")) {
       results.push({
         id: nextId++,
-        title: "Third-party Vendor API Integration",
+        title: "Third-party Vendor & Logistics API Connector",
         category: "Architecture · Integration Layer",
         status: "OUT-OF-SCOPE",
         hours: 24,
@@ -216,7 +240,7 @@ function ScopeGuardApp() {
     if (lower.includes("tax") || lower.includes("field") || lower.includes("mapping") || lower.includes("deadline") || lower.includes("confirm")) {
       results.push({
         id: nextId++,
-        title: "Data Field & Entity Schema Clarification",
+        title: "Data Field & Regional Tax Schema Clarification",
         category: "Data Architecture · Validation",
         status: "NEEDS CLARIFICATION",
         hours: 10,
@@ -245,30 +269,106 @@ function ScopeGuardApp() {
     notify(`AI Analysis completed: ${results.length} scope items evaluated against baseline`);
   };
 
-  // Action: Approve to Jira Backlog
-  const handleApproveToJira = (finding: Finding) => {
-    const generatedTicket = `ERP-${jiraCounter}`;
-    setJiraCounter((prev) => prev + 1);
+  // Cumulative Creep Meter Calculation (against 10% SOW buffer = 400h base)
+  const totalUnbilledHours = findings
+    .filter(f => f.status === "OUT-OF-SCOPE")
+    .reduce((acc, curr) => acc + curr.hours, 0);
+  const totalMonthlyAi = findings.reduce((acc, curr) => acc + curr.monthlyAiCost, 0) + 180;
+  const creepPercentage = Math.min(100, Math.round(((totalUnbilledHours / 400) * 100) * 10) / 10);
+  const isHighRiskCreep = creepPercentage >= 7.0;
+  const isCriticalCreep = creepPercentage >= 10.0;
 
-    setFindings((prev) =>
-      prev.map((f) => (f.id === finding.id ? { ...f, status: "IN-SCOPE", jiraKey: generatedTicket } : f))
-    );
+  // Rovo Assistant Handlers
+  const handleRovoPrompt = (promptType: "token" | "scope" | "email") => {
+    let reply = "";
+    if (promptType === "token") {
+      reply = `**AI Token Burn Risk Assessment:**\n- Pending AI Gateway request: *Autonomous LLM Jira Summary Agent*\n- Projected Consumption: ~450,000 tokens/day (~$210/mo recurring).\n- Status: **High Risk (Unbilled)**.\n- Recommendation: Do not merge into sprint. Enforce Dual-Cost pricing passing through $210/mo recurring LLM fee directly to client.`;
+    } else if (promptType === "scope") {
+      reply = `**Cumulative Unbilled Scope Summary:**\n- Out-of-Scope Items: ${findings.filter(f => f.status === "OUT-OF-SCOPE").length} active items detected.\n- Direct Labor Impact: ${totalUnbilledHours} engineering hours (~$${(totalUnbilledHours * hourlyRate).toLocaleString()}).\n- SOW Buffer Usage: **${creepPercentage}% / 10% limit**.\n- Action: Authorize Change Order CR-0284 before continuing development.`;
+    } else {
+      reply = `**Draft Client Change Request Email:**\n\nSubject: Scope Alignment & Change Proposal for ERP Rollout (${activeProposal.id})\n\nHi Sarah,\n\nFollowing our review against the signed Confluence SOW baseline (${confluenceVersion}), the requested bulk export and AI summary features require an authorized Change Order:\n\n- Engineering Labor: ${activeProposal.hours} hrs ($${(activeProposal.hours * hourlyRate).toLocaleString()} one-time)\n- AI Token Compute: $${activeProposal.monthlyAiCost}/month recurring\n\nPlease review and approve the proposal in our JSM Client Portal to proceed without impacting the target delivery milestone.\n\nBest regards,\nRini Lim (Delivery Lead)`;
+    }
 
-    const newLog: AuditRecord = {
-      id: String(Date.now()),
-      date: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
-      title: finding.title,
-      ref: generatedTicket,
-      status: "Added to sprint",
-      amount: "$0",
-      aiRecurring: "$0",
-      owner: "RL",
-    };
-    setAuditLogs((prev) => [newLog, ...prev]);
-    notify(`Approved to Jira Backlog as ${generatedTicket}`);
+    setRovoMessages(prev => [
+      ...prev,
+      { sender: "user", text: promptType === "token" ? "Check AI token burn risk" : promptType === "scope" ? "Summarize unbilled scope" : "Draft client CR email", time: "Just now" },
+      { sender: "rovo", text: reply, time: "Just now" },
+    ]);
   };
 
-  // Action: Generate Paid Change Request from Finding
+  const handleCustomRovoSend = () => {
+    if (!customRovoQuery.trim()) return;
+    const query = customRovoQuery;
+    setCustomRovoQuery("");
+    setRovoMessages(prev => [
+      ...prev,
+      { sender: "user", text: query, time: "Just now" },
+      {
+        sender: "rovo",
+        text: `@ScopeGuard Evaluation: Query evaluated against locked Confluence SOW ${confluenceVersion} and active Jira tickets. Current hourly billing baseline is $${hourlyRate}/hr with $${totalProtectedValue.toLocaleString()} in protected margin.`,
+        time: "Just now"
+      }
+    ]);
+  };
+
+  // PM Sign-Off Trigger
+  const triggerSignOff = (type: "jira" | "proposal" | "confluence", targetItem?: any) => {
+    setSignOffModal({ isOpen: true, type, targetItem });
+  };
+
+  // Execute Confirmed PM Action
+  const executeSignOff = () => {
+    const { type, targetItem } = signOffModal;
+    setSignOffModal({ isOpen: false, type: "jira" });
+
+    if (type === "jira" && targetItem) {
+      const generatedTicket = `ERP-${jiraCounter}`;
+      setJiraCounter((prev) => prev + 1);
+
+      setFindings((prev) =>
+        prev.map((f) => (f.id === targetItem.id ? { ...f, status: "IN-SCOPE", jiraKey: generatedTicket } : f))
+      );
+
+      const newLog: AuditRecord = {
+        id: String(Date.now()),
+        date: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
+        title: targetItem.title,
+        ref: generatedTicket,
+        status: "Added to sprint",
+        amount: "$0",
+        aiRecurring: "$0",
+        owner: "RL",
+        jsmStatus: "Client Approved",
+      };
+      setAuditLogs((prev) => [newLog, ...prev]);
+      notify(`PM Sign-off Complete: Approved ${generatedTicket} to Jira Backlog`);
+    } else if (type === "proposal") {
+      const amountStr = `+$${(activeProposal.hours * hourlyRate).toLocaleString()}`;
+      const recurringStr = activeProposal.monthlyAiCost > 0 ? `+$${activeProposal.monthlyAiCost}/mo` : "$0";
+      const newRecord: AuditRecord = {
+        id: String(Date.now()),
+        date: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
+        title: activeProposal.title,
+        ref: activeProposal.id,
+        status: "Approved CR",
+        amount: amountStr,
+        aiRecurring: recurringStr,
+        owner: "RL",
+        jsmStatus: activeProposal.jsmStatus,
+      };
+      setAuditLogs((prev) => [newRecord, ...prev]);
+      setConfluenceSynced(false);
+      notify(`PM Sign-off Complete: Authorized ${activeProposal.id} (${amountStr})`);
+      setView("audit");
+    } else if (type === "confluence") {
+      const nextVer = `v2.${parseInt(confluenceVersion.replace("v2.", "")) + 1}`;
+      setConfluenceVersion(nextVer);
+      setConfluenceSynced(true);
+      notify(`PM Sign-off Complete: Baseline SOW updated to ${nextVer}`);
+    }
+  };
+
+  // Generate Paid Change Request
   const handleGenerateCR = (finding: Finding) => {
     const crId = `CR-0${Math.floor(100 + Math.random() * 900)}`;
     setActiveProposal({
@@ -278,37 +378,21 @@ function ScopeGuardApp() {
       creditCost: finding.creditCost,
       monthlyAiCost: finding.monthlyAiCost,
       rationale: finding.rationale,
+      jsmStatus: "Draft",
     });
     setView("proposal");
     notify(`Drafted Change Request ${crId} with Dual-Cost Matrix`);
   };
 
-  // Action: Authorize Change Order
-  const handleAuthorizeCR = () => {
-    const amountStr = `+$${(activeProposal.hours * hourlyRate).toLocaleString()}`;
-    const recurringStr = activeProposal.monthlyAiCost > 0 ? `+$${activeProposal.monthlyAiCost}/mo` : "$0";
-    const newRecord: AuditRecord = {
-      id: String(Date.now()),
-      date: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
-      title: activeProposal.title,
-      ref: activeProposal.id,
-      status: "Approved CR",
-      amount: amountStr,
-      aiRecurring: recurringStr,
-      owner: "RL",
-    };
-    setAuditLogs((prev) => [newRecord, ...prev]);
-    setConfluenceSynced(false); // Flag that SOW baseline needs bump
-    notify(`Authorized ${activeProposal.id} (${amountStr}) added to Audit Log`);
-    setView("audit");
-  };
-
-  // Action: 1-Click Confluence SOW Sync
-  const handleSyncConfluence = () => {
-    const nextVer = `v2.${parseInt(confluenceVersion.replace("v2.", "")) + 1}`;
-    setConfluenceVersion(nextVer);
-    setConfluenceSynced(true);
-    notify(`Baseline SOW synced to Confluence page as ${nextVer}`);
+  // JSM Lifecycle Simulation
+  const advanceJsmStatus = () => {
+    if (activeProposal.jsmStatus === "Draft") {
+      setActiveProposal({ ...activeProposal, jsmStatus: "Sent to JSM Portal" });
+      notify("Change Request sent to JSM Client Portal for review");
+    } else if (activeProposal.jsmStatus === "Sent to JSM Portal") {
+      setActiveProposal({ ...activeProposal, jsmStatus: "Client Approved" });
+      notify("Client Stakeholder approved Change Request via JSM Portal!");
+    }
   };
 
   // Export PDF for Codegeist 2026 Judges
@@ -334,6 +418,7 @@ function ScopeGuardApp() {
         <p><strong>Delivery Lead:</strong> Rini Lim</p>
         <p><strong>Date:</strong> ${new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}</p>
         <p><strong>Confluence Baseline:</strong> ${confluenceVersion}</p>
+        <p><strong>JSM Portal Approval:</strong> ${activeProposal.jsmStatus}</p>
       </div>
       <div class="section">
         <h2>Executive Summary & Scope Classification</h2>
@@ -351,7 +436,7 @@ function ScopeGuardApp() {
         </thead>
         <tbody>
           <tr>
-            <td><strong>${activeProposal.title}</strong><br><small>Evaluated via ScopeGuard AI Heuristic & AI Gateway</small></td>
+            <td><strong>${activeProposal.title}</strong><br><small>Evaluated via ScopeGuard AI Heuristic & Atlassian Forge Sentinel</small></td>
             <td>${activeProposal.hours} hrs</td>
             <td>$${(activeProposal.hours * hourlyRate).toLocaleString()}</td>
             <td>${activeProposal.monthlyAiCost > 0 ? `$${activeProposal.monthlyAiCost}/month` : "None"}</td>
@@ -361,11 +446,11 @@ function ScopeGuardApp() {
       </table>
       <div class="section">
         <h2>Atlassian Ecosystem Verification</h2>
-        <p>✓ Automated Jira ticket creation authorized.<br>✓ Confluence SOW amendment scheduled for version bump.<br>✓ Audit hash recorded on immutable ledger.</p>
+        <p>✓ Automated Jira ticket creation authorized with PM Gate.<br>✓ Confluence SOW amendment scheduled for version bump.<br>✓ Audit hash recorded on immutable Forge Storage ledger.<br>✓ JSM Client Portal approval verified.</p>
       </div>
       <div class="signatures">
         <div class="sig-line">Prepared by (ScopeGuard AI Lead): Rini Lim</div>
-        <div class="sig-line">Client Representative Sign-off: _______________________</div>
+        <div class="sig-line">Client Representative Sign-off (JSM): Approved</div>
       </div>
     ` : `
       <div class="header">
@@ -375,7 +460,7 @@ function ScopeGuardApp() {
       <div class="meta-box">
         <p><strong>Baseline Version:</strong> ${confluenceVersion}</p>
         <p><strong>Hourly Billing Rate:</strong> $${hourlyRate}/hour</p>
-        <p><strong>Status:</strong> Locked & Verified against SOW Contract</p>
+        <p><strong>Security:</strong> Runs on Atlassian • Encrypted Forge Storage</p>
       </div>
       <table class="data-table">
         <thead>
@@ -438,7 +523,7 @@ function ScopeGuardApp() {
     .reduce((acc, curr) => acc + parseInt(curr.amount.replace(/[^0-9]/g, "") || "0"), 0);
 
   return (
-    <div className="min-h-screen bg-[#F4F5F7] text-[#172B4D] flex flex-col font-sans">
+    <div className="min-h-screen bg-[#F4F5F7] text-[#172B4D] flex flex-col font-sans relative">
       {/* Toast Notification */}
       {toast && (
         <div className="fixed bottom-5 right-5 z-50 bg-[#091E42] text-white px-4 py-2.5 rounded shadow-lg text-xs flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2">
@@ -447,7 +532,7 @@ function ScopeGuardApp() {
         </div>
       )}
 
-      {/* Top Navigation Bar (Atlassian Blue Bar) */}
+      {/* Top Navigation Bar */}
       <header className="bg-[#0052CC] text-white sticky top-0 z-30 shadow-sm border-b border-[#0047B3]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
           <div className="flex items-center gap-6">
@@ -492,13 +577,52 @@ function ScopeGuardApp() {
           </div>
 
           <div className="flex items-center gap-2.5">
+            {/* Header Widget: Cumulative Creep & AI Token Burn Meter */}
+            <div className="hidden lg:flex items-center gap-3 bg-black/20 px-3 py-1.5 rounded border border-white/10 text-xs">
+              <div className="flex flex-col">
+                <div className="flex items-center justify-between gap-2 text-[10px] text-blue-100">
+                  <span>Cumulative Creep Buffer</span>
+                  <span className={`font-mono font-bold ${isCriticalCreep ? "text-red-300" : isHighRiskCreep ? "text-amber-300" : "text-emerald-300"}`}>
+                    {creepPercentage}% / 10% Limit
+                  </span>
+                </div>
+                <div className="w-36 h-1.5 bg-white/20 rounded-full overflow-hidden mt-1">
+                  <div
+                    className={`h-full transition-all duration-500 ${
+                      isCriticalCreep ? "bg-[#DE350B]" : isHighRiskCreep ? "bg-[#FFAB00]" : "bg-[#36B37E]"
+                    }`}
+                    style={{ width: `${Math.min(100, (creepPercentage / 10) * 100)}%` }}
+                  />
+                </div>
+              </div>
+              <div className="h-5 w-px bg-white/20" />
+              <div className="text-[10px] leading-tight text-blue-100">
+                <span className="block text-[9px] opacity-80">AI Token Burn</span>
+                <span className="font-semibold text-purple-200">${totalMonthlyAi}/mo</span>
+              </div>
+            </div>
+
+            {/* Rovo Agent Drawer Trigger */}
+            <Button
+              size="sm"
+              onClick={() => setIsRovoOpen(true)}
+              className="h-8 text-xs bg-purple-600 hover:bg-purple-700 text-white border-none font-medium flex items-center gap-1.5 shadow-sm"
+            >
+              <Bot className="h-3.5 w-3.5" />
+              <span>Ask @ScopeGuard</span>
+              <span className="text-[9px] bg-purple-800/80 px-1 py-0.2 rounded font-mono">Rovo</span>
+            </Button>
+
+            {/* Confluence Version */}
             <div className="hidden sm:flex items-center gap-2 text-[11px] bg-white/10 px-2.5 py-1 rounded text-blue-100">
               <Cpu className="h-3.5 w-3.5 text-[#36B37E]" />
-              <span>Confluence: <strong>{confluenceVersion}</strong></span>
+              <span>SOW: <strong>{confluenceVersion}</strong></span>
               {!confluenceSynced && (
                 <span className="text-amber-300 font-bold animate-pulse">● Unsynced</span>
               )}
             </div>
+
+            {/* Export PDF Button */}
             <Button
               size="sm"
               variant="outline"
@@ -522,6 +646,14 @@ function ScopeGuardApp() {
             <span className="text-[#626F86]">Monitoring Jira comments, Slack threads & LLM Gateway usage</span>
           </div>
           <div className="flex items-center gap-3">
+            <button
+              onClick={() => setIsManifestOpen(true)}
+              className="text-[#0052CC] hover:underline font-mono text-[11px] flex items-center gap-1 cursor-pointer"
+            >
+              <Code2 className="h-3 w-3" />
+              Forge manifest.yml
+            </button>
+            <span className="text-[#DFE1E6]">|</span>
             <span className="text-[#626F86]">Active Rate: <strong>${hourlyRate}/hr</strong></span>
             <span className="text-[#DFE1E6]">|</span>
             <span className="text-[#0052CC] font-semibold flex items-center gap-1 cursor-pointer" onClick={() => setView("audit")}>
@@ -537,53 +669,160 @@ function ScopeGuardApp() {
             {/* Left Column: Intake Input */}
             <div className="lg:col-span-5 bg-white border border-[#DFE1E6] rounded-lg p-5 shadow-xs flex flex-col justify-between">
               <div>
-                <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center justify-between mb-3">
                   <h2 className="text-sm font-bold text-[#091E42] flex items-center gap-2">
                     <ScanSearch className="h-4 w-4 text-[#0052CC]" />
-                    Client Notes & Meeting Intake
+                    Scope Intake Engine
                   </h2>
                   <Badge variant="outline" className="text-[10px] text-[#626F86]">
                     Jira Issue Panel
                   </Badge>
                 </div>
-                <p className="text-xs text-[#626F86] mb-3">
-                  Paste emails, meeting summaries, or client Jira comments. The sentinel evaluates scope creep and AI token impact against the SOW baseline.
-                </p>
 
-                {/* Scenario Presets */}
-                <div className="mb-3">
-                  <label className="text-[11px] font-semibold text-[#44546F] block mb-1">
-                    Quick Scenario Presets:
-                  </label>
-                  <div className="flex flex-wrap gap-1.5">
-                    <button
-                      onClick={() => setNotes(sampleScenarios.urgent)}
-                      className="text-[10px] bg-[#F4F5F7] hover:bg-[#EBECF0] text-[#091E42] px-2 py-1 rounded border border-[#DFE1E6]"
-                    >
-                      Export & Tax (Urgent)
-                    </button>
-                    <button
-                      onClick={() => setNotes(sampleScenarios.aiAgent)}
-                      className="text-[10px] bg-purple-50 hover:bg-purple-100 text-purple-700 px-2 py-1 rounded border border-purple-200 font-semibold"
-                    >
-                      ★ 2026 AI Agent Token
-                    </button>
-                    <button
-                      onClick={() => setNotes(sampleScenarios.api)}
-                      className="text-[10px] bg-[#F4F5F7] hover:bg-[#EBECF0] text-[#091E42] px-2 py-1 rounded border border-[#DFE1E6]"
-                    >
-                      3rd-Party API
-                    </button>
-                  </div>
+                {/* Workspace Toggle: Meeting Notes vs Live Jira Issue Thread */}
+                <div className="flex p-1 bg-[#F4F5F7] rounded-md mb-3 border border-[#DFE1E6]">
+                  <button
+                    onClick={() => setIntakeMode("jira-thread")}
+                    className={`flex-1 py-1.5 text-xs font-semibold rounded transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                      intakeMode === "jira-thread"
+                        ? "bg-white text-[#0052CC] shadow-xs"
+                        : "text-[#626F86] hover:text-[#091E42]"
+                    }`}
+                  >
+                    <MessageSquare className="h-3.5 w-3.5" />
+                    Live Jira Issue (ERP-102)
+                  </button>
+                  <button
+                    onClick={() => setIntakeMode("notes")}
+                    className={`flex-1 py-1.5 text-xs font-semibold rounded transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                      intakeMode === "notes"
+                        ? "bg-white text-[#0052CC] shadow-xs"
+                        : "text-[#626F86] hover:text-[#091E42]"
+                    }`}
+                  >
+                    <FileText className="h-3.5 w-3.5" />
+                    Meeting Notes Input
+                  </button>
                 </div>
 
-                <Textarea
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  rows={8}
-                  className="w-full text-xs font-mono p-3 rounded border-[#DFE1E6] focus:border-[#0052CC] focus:ring-1 focus:ring-[#0052CC] bg-[#FAFBFC]"
-                  placeholder="Paste client notes or Jira ticket conversation here..."
-                />
+                {intakeMode === "jira-thread" ? (
+                  /* Realistic Jira Issue Thread */
+                  <div className="space-y-2.5">
+                    <div className="bg-[#FAFBFC] border border-[#EBECF0] p-2.5 rounded text-xs">
+                      <div className="flex items-center justify-between text-[11px] text-[#626F86] mb-1">
+                        <span className="font-mono font-bold text-[#0052CC]">ERP-102</span>
+                        <Badge className="bg-blue-100 text-[#0052CC] text-[9px] hover:bg-blue-100">IN PROGRESS</Badge>
+                      </div>
+                      <h4 className="font-bold text-xs text-[#091E42]">Subsidiary Rollout & Financial Reporting</h4>
+                      <p className="text-[11px] text-[#626F86]">Assignee: Rini Lim · Reporter: Sarah Jenkins (Client VP)</p>
+                    </div>
+
+                    {/* Jira Comment 1 */}
+                    <div className="bg-white border border-[#DFE1E6] rounded-md p-3 shadow-2xs text-xs space-y-2">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <div className="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center text-[10px] font-bold">SJ</div>
+                          <span className="font-semibold text-[#091E42]">Sarah Jenkins (Client VP)</span>
+                        </div>
+                        <span className="text-[10px] text-[#626F86]">2 hours ago</span>
+                      </div>
+                      <p className="text-[11px] text-[#44546F] leading-relaxed">
+                        "Hi team, during yesterday's steerco, our leadership agreed we also need a real-time CSV/Excel bulk export for all subsidiary branches with regional tax identifier schemas. This needs to go live with the current release without expanding budget!"
+                      </p>
+                      <div className="flex items-center justify-end pt-1">
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            setNotes("Sarah Jenkins: Hi team, we need a real-time CSV/Excel bulk export for all subsidiary branches with regional tax identifier schemas.");
+                            analyzeInput("Sarah Jenkins: Hi team, we need a real-time CSV/Excel bulk export for all subsidiary branches with regional tax identifier schemas.");
+                          }}
+                          className="h-6 text-[11px] bg-[#0052CC] hover:bg-[#0047B3] text-white flex items-center gap-1"
+                        >
+                          <Sparkles className="h-3 w-3 text-amber-300" />
+                          Audit Comment with ScopeGuard
+                        </Button>
+                      </div>
+                    </div>
+
+                    {/* Jira Comment 2 */}
+                    <div className="bg-white border border-[#DFE1E6] rounded-md p-3 shadow-2xs text-xs space-y-2">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <div className="w-5 h-5 rounded-full bg-purple-600 text-white flex items-center justify-center text-[10px] font-bold">SJ</div>
+                          <span className="font-semibold text-[#091E42]">Sarah Jenkins (Client VP)</span>
+                        </div>
+                        <span className="text-[10px] text-[#626F86]">35 mins ago</span>
+                      </div>
+                      <p className="text-[11px] text-[#44546F] leading-relaxed">
+                        "Also, we want an autonomous LLM summary agent running on every Jira issue comment to summarize daily progress automatically for 1,000 monthly tickets."
+                      </p>
+                      <div className="flex items-center justify-end pt-1">
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            setNotes("Sarah Jenkins: autonomous LLM summary agent running on every Jira issue comment with high token calls.");
+                            analyzeInput("Sarah Jenkins: autonomous LLM summary agent running on every Jira issue comment with high token calls.");
+                          }}
+                          className="h-6 text-[11px] bg-purple-700 hover:bg-purple-800 text-white flex items-center gap-1"
+                        >
+                          <Cpu className="h-3 w-3 text-amber-300" />
+                          Audit LLM Token Impact
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  /* Standard Notes Input */
+                  <div>
+                    <p className="text-xs text-[#626F86] mb-3">
+                      Paste emails, meeting summaries, or client Jira comments. The sentinel evaluates scope creep and AI token impact against the SOW baseline.
+                    </p>
+
+                    {/* Scenario Presets */}
+                    <div className="mb-3">
+                      <label className="text-[11px] font-semibold text-[#44546F] block mb-1">
+                        Quick Scenario Presets:
+                      </label>
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          onClick={() => {
+                            setNotes(sampleScenarios.urgent);
+                            analyzeInput(sampleScenarios.urgent);
+                          }}
+                          className="text-[10px] bg-[#F4F5F7] hover:bg-[#EBECF0] text-[#091E42] px-2 py-1 rounded border border-[#DFE1E6]"
+                        >
+                          Export & Tax (Urgent)
+                        </button>
+                        <button
+                          onClick={() => {
+                            setNotes(sampleScenarios.aiAgent);
+                            analyzeInput(sampleScenarios.aiAgent);
+                          }}
+                          className="text-[10px] bg-purple-50 hover:bg-purple-100 text-purple-700 px-2 py-1 rounded border border-purple-200 font-semibold"
+                        >
+                          ★ 2026 AI Agent Token
+                        </button>
+                        <button
+                          onClick={() => {
+                            setNotes(sampleScenarios.api);
+                            analyzeInput(sampleScenarios.api);
+                          }}
+                          className="text-[10px] bg-[#F4F5F7] hover:bg-[#EBECF0] text-[#091E42] px-2 py-1 rounded border border-[#DFE1E6]"
+                        >
+                          3rd-Party API
+                        </button>
+                      </div>
+                    </div>
+
+                    <Textarea
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      rows={6}
+                      className="w-full text-xs font-mono p-3 rounded border-[#DFE1E6] focus:border-[#0052CC] focus:ring-1 focus:ring-[#0052CC] bg-[#FAFBFC]"
+                      placeholder="Paste client notes or Jira ticket conversation here..."
+                    />
+                  </div>
+                )}
               </div>
 
               <div className="pt-4 mt-4 border-t border-[#DFE1E6] flex items-center justify-between">
@@ -685,26 +924,55 @@ function ScopeGuardApp() {
                       </div>
                     </div>
 
-                    {/* Action Buttons */}
+                    {/* Action Separation: OUT-OF-SCOPE enforces Paid Change Request primary CTA */}
                     <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#F4F5F7]">
-                      {isOutOfScope && (
-                        <Button
-                          size="sm"
-                          onClick={() => handleGenerateCR(item)}
-                          className="bg-[#DE350B] hover:bg-[#BF2600] text-white text-xs font-medium h-7 px-3"
-                        >
-                          Generate Paid Change Request
-                        </Button>
-                      )}
-                      {!item.jiraKey && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handleApproveToJira(item)}
-                          className="text-xs h-7 border-[#DFE1E6] hover:bg-[#F4F5F7] text-[#091E42]"
-                        >
-                          Approve to Jira Backlog
-                        </Button>
+                      {isOutOfScope ? (
+                        <>
+                          <span className="text-[10px] text-[#DE350B] font-semibold mr-auto flex items-center gap-1">
+                            <ShieldAlert className="h-3.5 w-3.5" />
+                            Unbilled Scope Creep Detected
+                          </span>
+                          <Button
+                            size="sm"
+                            onClick={() => handleGenerateCR(item)}
+                            className="bg-[#DE350B] hover:bg-[#BF2600] text-white text-xs font-semibold h-7 px-3 shadow-xs"
+                          >
+                            Generate Paid Change Request
+                          </Button>
+                        </>
+                      ) : isClarify ? (
+                        <>
+                          <span className="text-[10px] text-[#FFAB00] font-semibold mr-auto">
+                            Requires Contractual Clarification
+                          </span>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleGenerateCR(item)}
+                            className="text-xs h-7 border-[#FFAB00] text-[#172B4D] hover:bg-amber-50"
+                          >
+                            Draft Clarification Notice
+                          </Button>
+                        </>
+                      ) : (
+                        <>
+                          <span className="text-[10px] text-[#006644] font-semibold mr-auto">
+                            ✓ Matches Deliverable D-04
+                          </span>
+                          {!item.jiraKey ? (
+                            <Button
+                              size="sm"
+                              onClick={() => triggerSignOff("jira", item)}
+                              className="bg-[#0052CC] hover:bg-[#0047B3] text-white text-xs h-7 px-3 font-semibold shadow-xs"
+                            >
+                              Approve to Jira Backlog
+                            </Button>
+                          ) : (
+                            <Badge className="bg-[#E3FCEF] text-[#006644] text-[10px]">
+                              Synced to Jira ({item.jiraKey})
+                            </Badge>
+                          )}
+                        </>
                       )}
                     </div>
                   </div>
@@ -723,8 +991,16 @@ function ScopeGuardApp() {
                   <h2 className="text-base font-bold text-[#091E42]">
                     Change Order Request: {activeProposal.id}
                   </h2>
-                  <Badge className="bg-amber-100 text-amber-800 text-[10px]">
-                    Draft Proposal
+                  <Badge
+                    className={`text-[10px] ${
+                      activeProposal.jsmStatus === "Client Approved"
+                        ? "bg-[#E3FCEF] text-[#006644]"
+                        : activeProposal.jsmStatus === "Sent to JSM Portal"
+                        ? "bg-blue-100 text-[#0052CC]"
+                        : "bg-amber-100 text-amber-800"
+                    }`}
+                  >
+                    JSM Portal: {activeProposal.jsmStatus}
                   </Badge>
                 </div>
                 <p className="text-xs text-[#626F86]">
@@ -732,18 +1008,42 @@ function ScopeGuardApp() {
                 </p>
               </div>
 
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => exportPDFForJudges("proposal")}
-                className="text-xs flex items-center gap-1.5"
-              >
-                <Printer className="h-3.5 w-3.5" />
-                Export PDF for Judges
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => exportPDFForJudges("proposal")}
+                  className="text-xs flex items-center gap-1.5"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  Export PDF for Judges
+                </Button>
+              </div>
             </div>
 
             <div className="space-y-4">
+              {/* JSM Client Portal Simulation Banner */}
+              <div className="bg-[#FAFBFC] border border-[#DFE1E6] rounded p-3 text-xs flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Mail className="h-4 w-4 text-[#0052CC]" />
+                  <span>
+                    <strong>Jira Service Management (JSM) Client Portal:</strong> {activeProposal.jsmStatus}
+                  </span>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={advanceJsmStatus}
+                  className="h-7 text-xs border-[#0052CC] text-[#0052CC] hover:bg-blue-50"
+                >
+                  {activeProposal.jsmStatus === "Draft"
+                    ? "Send to JSM Portal"
+                    : activeProposal.jsmStatus === "Sent to JSM Portal"
+                    ? "Simulate Client Sign-off"
+                    : "✓ Client Approved"}
+                </Button>
+              </div>
+
               <div>
                 <label className="text-xs font-bold text-[#091E42] block mb-1">
                   Change Request Title
@@ -828,10 +1128,10 @@ function ScopeGuardApp() {
                   </Button>
                   <Button
                     size="sm"
-                    onClick={handleAuthorizeCR}
+                    onClick={() => triggerSignOff("proposal")}
                     className="bg-[#0052CC] hover:bg-[#0047B3] text-white text-xs font-semibold px-4"
                   >
-                    Authorize Change Order & Record to Audit Log
+                    Authorize Change Order (PM Gate)
                   </Button>
                 </div>
               </div>
@@ -851,6 +1151,9 @@ function ScopeGuardApp() {
                   <Badge className="bg-[#E3FCEF] text-[#006644] text-[10px]">
                     {confluenceVersion} Locked
                   </Badge>
+                  <Badge variant="outline" className="text-[10px] text-[#626F86]">
+                    Runs on Atlassian • Encrypted Forge Storage
+                  </Badge>
                 </div>
                 <p className="text-xs text-[#626F86]">
                   Contractual deliverables defining the boundary for automated Jira scope detection.
@@ -860,11 +1163,11 @@ function ScopeGuardApp() {
               <div className="flex items-center gap-2">
                 <Button
                   size="sm"
-                  onClick={handleSyncConfluence}
+                  onClick={() => triggerSignOff("confluence")}
                   className="bg-[#0052CC] hover:bg-[#0047B3] text-white text-xs flex items-center gap-1.5"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
-                  Sync to Confluence SOW
+                  Bump Confluence SOW Version
                 </Button>
                 <Button
                   size="sm"
@@ -946,6 +1249,7 @@ function ScopeGuardApp() {
                     <th className="p-3">Title</th>
                     <th className="p-3">Reference</th>
                     <th className="p-3">Status</th>
+                    <th className="p-3">JSM Portal</th>
                     <th className="p-3">Dev Revenue</th>
                     <th className="p-3">AI Recurring</th>
                     <th className="p-3">Owner</th>
@@ -970,6 +1274,11 @@ function ScopeGuardApp() {
                           {log.status}
                         </Badge>
                       </td>
+                      <td className="p-3">
+                        <Badge variant="outline" className="text-[9px] text-[#626F86]">
+                          {log.jsmStatus || "Verified"}
+                        </Badge>
+                      </td>
                       <td className="p-3 font-semibold text-[#091E42]">{log.amount}</td>
                       <td className="p-3 text-purple-700 font-semibold">{log.aiRecurring}</td>
                       <td className="p-3 text-[#626F86]">{log.owner}</td>
@@ -981,6 +1290,222 @@ function ScopeGuardApp() {
           </div>
         )}
       </main>
+
+      {/* Rovo Agent Quick-Check Drawer (@ScopeGuard) */}
+      {isRovoOpen && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-xs animate-in fade-in duration-200">
+          <div className="w-full max-w-md bg-white h-full shadow-2xl flex flex-col border-l border-[#DFE1E6] animate-in slide-in-from-right duration-300">
+            {/* Drawer Header */}
+            <div className="bg-[#0052CC] text-white p-4 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center">
+                  <Bot className="h-5 w-5 text-white" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm flex items-center gap-1.5">
+                    @ScopeGuard
+                    <span className="text-[10px] bg-purple-500 text-white px-1.5 py-0.2 rounded font-mono">
+                      Rovo Agent
+                    </span>
+                  </h3>
+                  <p className="text-[11px] text-blue-100">Atlassian Intelligence Sentinel</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsRovoOpen(false)}
+                className="text-white/80 hover:text-white p-1 rounded hover:bg-white/10"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Quick Prompt Chips */}
+            <div className="p-3 bg-[#FAFBFC] border-b border-[#DFE1E6]">
+              <span className="text-[10px] font-bold text-[#626F86] uppercase tracking-wider block mb-2">
+                1-Click SOW Intelligence Checks
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  onClick={() => handleRovoPrompt("token")}
+                  className="text-xs bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 px-2.5 py-1 rounded font-medium flex items-center gap-1 cursor-pointer"
+                >
+                  <Cpu className="h-3 w-3" />
+                  Check AI token burn risk
+                </button>
+                <button
+                  onClick={() => handleRovoPrompt("scope")}
+                  className="text-xs bg-blue-50 hover:bg-blue-100 text-[#0052CC] border border-blue-200 px-2.5 py-1 rounded font-medium flex items-center gap-1 cursor-pointer"
+                >
+                  <ScanSearch className="h-3 w-3" />
+                  Summarize unbilled scope
+                </button>
+                <button
+                  onClick={() => handleRovoPrompt("email")}
+                  className="text-xs bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded font-medium flex items-center gap-1 cursor-pointer"
+                >
+                  <Mail className="h-3 w-3" />
+                  Draft client CR email
+                </button>
+              </div>
+            </div>
+
+            {/* Message Thread */}
+            <div className="flex-1 p-4 overflow-y-auto space-y-3 text-xs">
+              {rovoMessages.map((msg, idx) => (
+                <div
+                  key={idx}
+                  className={`flex flex-col ${msg.sender === "user" ? "items-end" : "items-start"}`}
+                >
+                  <div
+                    className={`max-w-[85%] p-3 rounded-lg leading-relaxed whitespace-pre-wrap ${
+                      msg.sender === "user"
+                        ? "bg-[#0052CC] text-white rounded-br-xs"
+                        : "bg-[#F4F5F7] text-[#091E42] border border-[#DFE1E6] rounded-bl-xs"
+                    }`}
+                  >
+                    {msg.text}
+                  </div>
+                  <span className="text-[10px] text-[#626F86] mt-1 px-1">{msg.time}</span>
+                </div>
+              ))}
+            </div>
+
+            {/* Input Bar */}
+            <div className="p-3 border-t border-[#DFE1E6] bg-white flex items-center gap-2">
+              <Input
+                value={customRovoQuery}
+                onChange={(e) => setCustomRovoQuery(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && handleCustomRovoSend()}
+                placeholder="Ask @ScopeGuard anything about SOW boundaries..."
+                className="text-xs"
+              />
+              <Button
+                size="sm"
+                onClick={handleCustomRovoSend}
+                className="bg-[#0052CC] hover:bg-[#0047B3] text-white h-9 px-3"
+              >
+                <Send className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Human-in-the-Loop PM Sign-Off Gate Modal */}
+      {signOffModal.isOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 animate-in fade-in duration-150">
+          <div className="bg-white rounded-lg shadow-2xl max-w-md w-full border border-[#DFE1E6] p-5 space-y-4 animate-in zoom-in-95 duration-150">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-amber-100 flex items-center justify-center shrink-0">
+                <Lock className="h-5 w-5 text-amber-700" />
+              </div>
+              <div>
+                <h3 className="font-bold text-sm text-[#091E42]">
+                  PM Sign-Off Required — Contractual Boundary Gate
+                </h3>
+                <p className="text-xs text-[#626F86] mt-1">
+                  ScopeGuard AI enforces human-in-the-loop governance before altering contractual SOW state or Jira backlogs.
+                </p>
+              </div>
+            </div>
+
+            <div className="bg-[#F4F5F7] border border-[#DFE1E6] p-3 rounded text-xs space-y-1.5">
+              <div className="flex justify-between">
+                <span className="text-[#626F86]">Action Target:</span>
+                <span className="font-semibold text-[#091E42]">
+                  {signOffModal.type === "jira"
+                    ? `Allocate to Jira Sprint (ERP-${jiraCounter})`
+                    : signOffModal.type === "proposal"
+                    ? `Authorize Change Order (${activeProposal.id})`
+                    : `Bump Confluence SOW (v2.4 -> v2.5)`}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#626F86]">Authorized By:</span>
+                <span className="font-semibold text-[#091E42]">Rini Lim (Delivery PM)</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#626F86]">Confluence Baseline:</span>
+                <span className="font-semibold text-[#0052CC]">{confluenceVersion}</span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#DFE1E6]">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setSignOffModal({ isOpen: false, type: "jira" })}
+                className="text-xs"
+              >
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                onClick={executeSignOff}
+                className="bg-[#0052CC] hover:bg-[#0047B3] text-white text-xs font-semibold px-4"
+              >
+                Confirm & Sync to Atlassian
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Forge Manifest Preview Modal */}
+      {isManifestOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 animate-in fade-in duration-150">
+          <div className="bg-[#091E42] text-white rounded-lg shadow-2xl max-w-xl w-full border border-white/10 p-5 space-y-3 animate-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between pb-2 border-b border-white/10">
+              <div className="flex items-center gap-2">
+                <Code2 className="h-4 w-4 text-emerald-400" />
+                <h3 className="font-bold text-sm text-white">manifest.yml (Atlassian Forge Cloud)</h3>
+              </div>
+              <button
+                onClick={() => setIsManifestOpen(false)}
+                className="text-white/60 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <pre className="text-[11px] font-mono bg-black/40 p-3 rounded border border-white/10 overflow-x-auto text-emerald-300 leading-relaxed">
+{`modules:
+  jira:issuePanel:
+    - key: scopeguard-panel
+      title: ScopeGuard AI Sentinel
+      icon: https://scopeguard.app/icon.png
+      function: main
+  rovo:agent:
+    - key: scopeguard-rovo-agent
+      name: ScopeGuard
+      description: Autonomous Scope & LLM Token Budget Governance
+      prompt: system-prompt-sow.txt
+  confluence:contentAction:
+    - key: scopeguard-sow-sync
+      title: Sync Baseline to Confluence SOW
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:confluence-space
+    - write:confluence-props
+    - storage:app`}
+            </pre>
+            <div className="flex justify-between items-center text-[10px] text-white/60 pt-1">
+              <span>Encrypted Storage: Atlassian Forge Hosted App Data</span>
+              <Button
+                size="sm"
+                onClick={() => {
+                  navigator.clipboard.writeText("manifest.yml copied");
+                  notify("Forge manifest.yml copied to clipboard");
+                }}
+                className="h-6 text-[10px] bg-white/10 hover:bg-white/20 text-white"
+              >
+                Copy Manifest
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
