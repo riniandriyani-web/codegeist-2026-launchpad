@@ -39,8 +39,8 @@ jobs:
 
       - name: Install Forge CLI & Resolver SDK
         run: |
-          npm install -g @forge/cli
-          npm install --save-dev @forge/resolver @forge/api
+          npm install -g npm@latest @forge/cli
+          npm install --no-package-lock --legacy-peer-deps --no-audit --no-fund @forge/resolver @forge/api
 
       - name: Configure Forge Settings (Bypass Non-TTY Prompts)
         run: |
@@ -74,16 +74,16 @@ jobs:
 
       - name: Lint Forge Manifest
         run: |
-          forge lint
+          forge lint --non-interactive
 
       - name: Deploy App to Forge
         run: |
-          forge deploy -e ${{ github.event.inputs.environment || 'development' }}
+          forge deploy -e ${{ github.event.inputs.environment || 'development' }} --non-interactive
 
       - name: Install App to Jira
         run: |
-          forge install -e ${{ github.event.inputs.environment || 'development' }} --site ${{ github.event.inputs.site_url }} --product jira --non-interactive || echo "Jira installation verified/updated"
+          forge install -e ${{ github.event.inputs.environment || 'development' }} --site ${{ github.event.inputs.site_url }} --product jira --confirm-scopes --non-interactive || echo "Jira installation verified/updated"
 
       - name: Install App to Confluence
         run: |
-          forge install -e ${{ github.event.inputs.environment || 'development' }} --site ${{ github.event.inputs.site_url }} --product confluence --non-interactive || echo "Confluence installation verified/updated"
+          forge install -e ${{ github.event.inputs.environment || 'development' }} --site ${{ github.event.inputs.site_url }} --product confluence --confirm-scopes --non-interactive || echo "Confluence installation verified/updated"
