@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       site_url:
-        description: 'Domain Atlassian Anda (contoh: scopeguard-dev.atlassian.net)'
+        description: 'Domain Atlassian Anda (contoh: rinilim1405.atlassian.net)'
         required: true
-        default: 'scopeguard-dev.atlassian.net'
+        default: 'rinilim1405.atlassian.net'
       environment:
         description: 'Environment Forge'
         required: true
@@ -22,19 +22,30 @@ jobs:
     name: Build and Deploy to Jira & Confluence
     runs-on: ubuntu-latest
 
+    env:
+      FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+      FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+      FORGE_NON_INTERACTIVE: 'on'
+      CI: 'true'
+
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Setup Node.js v20
+      - name: Setup Node.js v22
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Install Forge CLI & Resolver SDK
         run: |
           npm install -g @forge/cli
           npm install --save-dev @forge/resolver @forge/api
+
+      - name: Configure Forge Settings (Bypass Non-TTY Prompts)
+        run: |
+          forge settings set usage-analytics true
+          forge settings set non-interactive on
 
       - name: Prepare Forge Custom UI Bundle
         run: |
@@ -57,27 +68,22 @@ jobs:
           </html>
           EOF
 
+      - name: Register App to Atlassian Account
+        run: |
+          forge register --personal --accept-terms || echo "App already registered or using existing manifest ID"
+
       - name: Lint Forge Manifest
         run: |
           forge lint
 
       - name: Deploy App to Forge
-        env:
-          FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
-          FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
         run: |
           forge deploy -e ${{ github.event.inputs.environment || 'development' }}
 
       - name: Install App to Jira
-        env:
-          FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
-          FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
         run: |
           forge install -e ${{ github.event.inputs.environment || 'development' }} --site ${{ github.event.inputs.site_url }} --product jira --non-interactive || echo "Jira installation verified/updated"
 
       - name: Install App to Confluence
-        env:
-          FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
-          FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
         run: |
           forge install -e ${{ github.event.inputs.environment || 'development' }} --site ${{ github.event.inputs.site_url }} --product confluence --non-interactive || echo "Confluence installation verified/updated"
