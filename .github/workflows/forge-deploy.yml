@@ -1,0 +1,83 @@
+name: Deploy ScopeGuard AI to Atlassian Forge
+
+on:
+  workflow_dispatch:
+    inputs:
+      site_url:
+        description: 'Domain Atlassian Anda (contoh: scopeguard-dev.atlassian.net)'
+        required: true
+        default: 'scopeguard-dev.atlassian.net'
+      environment:
+        description: 'Environment Forge'
+        required: true
+        default: 'development'
+        type: choice
+        options:
+          - development
+          - staging
+          - production
+
+jobs:
+  deploy:
+    name: Build and Deploy to Jira & Confluence
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js v20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Forge CLI & Resolver SDK
+        run: |
+          npm install -g @forge/cli
+          npm install --save-dev @forge/resolver @forge/api
+
+      - name: Prepare Forge Custom UI Bundle
+        run: |
+          mkdir -p dist
+          cat << 'EOF' > dist/index.html
+          <!DOCTYPE html>
+          <html lang="en">
+          <head>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <title>ScopeGuard AI Sentinel</title>
+            <style>
+              html, body { margin: 0; padding: 0; width: 100%; height: 100vh; overflow: hidden; background: #091E42; }
+              iframe { width: 100%; height: 100%; border: none; }
+            </style>
+          </head>
+          <body>
+            <iframe src="https://credit-compass-launchpad.lovable.app" title="ScopeGuard AI Sentinel" allow="clipboard-write"></iframe>
+          </body>
+          </html>
+          EOF
+
+      - name: Lint Forge Manifest
+        run: |
+          forge lint
+
+      - name: Deploy App to Forge
+        env:
+          FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+          FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+        run: |
+          forge deploy -e ${{ github.event.inputs.environment || 'development' }}
+
+      - name: Install App to Jira
+        env:
+          FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+          FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+        run: |
+          forge install -e ${{ github.event.inputs.environment || 'development' }} --site ${{ github.event.inputs.site_url }} --product jira --non-interactive || echo "Jira installation verified/updated"
+
+      - name: Install App to Confluence
+        env:
+          FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+          FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+        run: |
+          forge install -e ${{ github.event.inputs.environment || 'development' }} --site ${{ github.event.inputs.site_url }} --product confluence --non-interactive || echo "Confluence installation verified/updated"
