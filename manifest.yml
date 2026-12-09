@@ -1,0 +1,41 @@
+modules:
+  jira:issuePanel:
+    - key: scopeguard-sentinel-panel
+      title: ScopeGuard AI Sentinel
+      icon: https://raw.githubusercontent.com/atlassian/forge-ui/master/packages/components/icons/src/icons/ai.svg
+      resource: main
+      resolver:
+        function: scopeguard-resolver
+  rovo:agent:
+    - key: scopeguard-rovo-governor
+      name: ScopeGuard
+      description: Autonomous Scope & LLM Token Budget Governance for SOW & Change Requests
+      prompt: system-prompt-sow.txt
+      conversationStarters:
+        - "Check if this issue comments contain unbilled scope creep"
+        - "Calculate margin erosion and extra labor hours"
+        - "Generate formal Change Request quote"
+  confluence:contentAction:
+    - key: scopeguard-sow-sync
+      title: Sync Baseline to Confluence SOW
+      function: scopeguard-resolver
+
+resources:
+  - key: main
+    path: dist
+
+function:
+  - key: scopeguard-resolver
+    handler: src/resolvers/index.handler
+
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - read:confluence-space
+    - write:confluence-props
+    - storage:app
+
+app:
+  id: ari:cloud:ecosystem::app/scopeguard-ai-sentinel
