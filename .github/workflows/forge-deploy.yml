@@ -91,7 +91,7 @@ jobs:
           ')
           echo "Developer Space ID: $SPACE_ID"
 
-          # 4. Daftarkan aplikasi secara otomatis
+          # 4. Daftarkan aplikasi secara otomatis jika belum terdaftar
           if [ -n "$SPACE_ID" ] && [ "$SPACE_ID" != "undefined" ]; then
             forge register "ScopeGuard AI" --developer-space-id "$SPACE_ID" --accept-terms --non-interactive || true
           else
@@ -100,6 +100,7 @@ jobs:
 
       - name: Lint Forge Manifest
         run: |
+          forge lint --fix || true
           forge lint
 
       - name: Deploy App to Forge
