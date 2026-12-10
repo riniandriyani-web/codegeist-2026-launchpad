@@ -46,7 +46,7 @@ jobs:
           npm install --no-save --legacy-peer-deps @forge/resolver @forge/api @forge/bridge
           npm install -g @forge/cli
 
-     - name: Build React Custom UI Bundle
+      - name: Build React Custom UI Bundle
         run: |
           echo "=== Cek Struktur Folder Root ==="
           ls -la
