@@ -46,9 +46,17 @@ jobs:
           npm install --no-save --legacy-peer-deps @forge/resolver @forge/api @forge/bridge
           npm install -g @forge/cli
 
-      - name: Build React Custom UI Bundle
+     - name: Build React Custom UI Bundle
         run: |
-          npm run build -- --base=./
+          echo "=== Cek Struktur Folder Root ==="
+          ls -la
+          npm run build -- --base=./ || npx vite build --base=./
+          if [ ! -d "dist" ]; then
+            echo "Folder dist tidak terbentuk dari Vite, membuat fallback dist..."
+            mkdir -p dist
+            cp -r build/* dist/ 2>/dev/null || true
+          fi
+          ls -la dist || true
 
       - name: Configure Forge Settings
         run: |
@@ -78,8 +86,13 @@ jobs:
             forge register "ScopeGuard AI" --personal --accept-terms --non-interactive || true
           fi
 
-      - name: Lint Forge Manifest
+      - name: Verify Files & Lint Forge Manifest
         run: |
+          echo "=== Cek Isi Folder src ==="
+          ls -la src/ || true
+          ls -la src/resolvers/ || true
+          ls -la dist/ || true
+          cat manifest.yml
           forge lint --fix || true
           forge lint
 
