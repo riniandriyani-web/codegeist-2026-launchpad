@@ -1,6 +1,9 @@
 name: Deploy ScopeGuard AI to Atlassian Forge
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
     inputs:
       site_url:
@@ -32,35 +35,30 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Setup Node.js v22
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
-     - name: Install App Dependencies & Forge CLI
-     run: |
-       npm install --legacy-peer-deps
-       npm install --no-save --legacy-peer-deps @forge/resolver @forge/api @forge/bridge
-       npm install -g @forge/cli
+      - name: Install App Dependencies & Forge CLI
+        run: |
+          npm install --legacy-peer-deps
+          npm install --no-save --legacy-peer-deps @forge/resolver @forge/api @forge/bridge
+          npm install -g @forge/cli
 
-   - name: Build React Custom UI Bundle
-     run: |
-       npm run build -- --base=./
+      - name: Build React Custom UI Bundle
+        run: |
+          npm run build -- --base=./
 
-   - name: Configure Forge Settings
-     run: |
-       forge settings set usage-analytics true
-       forge settings set non-interactive on
+      - name: Configure Forge Settings
+        run: |
+          forge settings set usage-analytics true
+          forge settings set non-interactive on
 
       - name: Setup Developer Space & Register App Automatically
         run: |
-          # 1. Bersihkan placeholder ID agar Forge mendaftarkan ID resmi
           sed -i '/id: ari:cloud:ecosystem::app\/scopeguard-ai-sentinel/d' manifest.yml
-
-          # 2. Buat Developer Space otomatis tanpa tanya nama
           forge developer-spaces create "ScopeGuardWorkspace" --non-interactive || true
-
-          # 3. Deteksi ID Developer Space yang tersedia
           SPACE_ID=$(node -e '
             const { execSync } = require("child_process");
             try {
@@ -74,8 +72,6 @@ jobs:
             }
           ')
           echo "Developer Space ID: $SPACE_ID"
-
-          # 4. Daftarkan aplikasi secara otomatis jika belum terdaftar
           if [ -n "$SPACE_ID" ] && [ "$SPACE_ID" != "undefined" ]; then
             forge register "ScopeGuard AI" --developer-space-id "$SPACE_ID" --accept-terms --non-interactive || true
           else
@@ -93,8 +89,8 @@ jobs:
 
       - name: Install App to Jira
         run: |
-          forge install -e ${{ github.event.inputs.environment || 'development' }} --site ${{ github.event.inputs.site_url }} --product jira --confirm-scopes || echo "Jira installation complete"
+          forge install -e ${{ github.event.inputs.environment || 'development' }} --site ${{ github.event.inputs.site_url || 'rinilim1405.atlassian.net' }} --product jira --confirm-scopes || echo "Jira installation complete"
 
       - name: Install App to Confluence
         run: |
-          forge install -e ${{ github.event.inputs.environment || 'development' }} --site ${{ github.event.inputs.site_url }} --product confluence --confirm-scopes || echo "Confluence installation complete"
+          forge install -e ${{ github.event.inputs.environment || 'development' }} --site ${{ github.event.inputs.site_url || 'rinilim1405.atlassian.net' }} --product confluence --confirm-scopes || echo "Confluence installation complete"
