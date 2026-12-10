@@ -68,11 +68,35 @@ jobs:
           </html>
           EOF
 
-      - name: Register Real Forge App ID
+      - name: Setup Developer Space & Register App Automatically
         run: |
-          # Hapus dummy ID agar Forge membuatkan ID UUID resmi untuk akun Anda
+          # 1. Bersihkan placeholder ID agar Forge mendaftarkan ID resmi
           sed -i '/id: ari:cloud:ecosystem::app\/scopeguard-ai-sentinel/d' manifest.yml
-          forge register "ScopeGuard AI" --personal --accept-terms
+
+          # 2. Buat Developer Space otomatis tanpa tanya nama
+          forge developer-spaces create "ScopeGuardWorkspace" --non-interactive || true
+
+          # 3. Deteksi ID Developer Space yang tersedia
+          SPACE_ID=$(node -e '
+            const { execSync } = require("child_process");
+            try {
+              const out = execSync("forge developer-spaces list --json", { encoding: "utf-8" });
+              const list = JSON.parse(out);
+              if (Array.isArray(list) && list.length > 0) {
+                console.log(list[0].id || "");
+              }
+            } catch (e) {
+              console.log("");
+            }
+          ')
+          echo "Developer Space ID: $SPACE_ID"
+
+          # 4. Daftarkan aplikasi secara otomatis
+          if [ -n "$SPACE_ID" ] && [ "$SPACE_ID" != "undefined" ]; then
+            forge register "ScopeGuard AI" --developer-space-id "$SPACE_ID" --accept-terms --non-interactive || true
+          else
+            forge register "ScopeGuard AI" --personal --accept-terms --non-interactive || true
+          fi
 
       - name: Lint Forge Manifest
         run: |
