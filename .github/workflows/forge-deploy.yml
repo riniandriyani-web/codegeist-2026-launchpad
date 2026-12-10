@@ -37,36 +37,20 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install Forge CLI & Resolver SDK
-        run: |
-          npm install -g npm@latest @forge/cli
-          npm install --no-package-lock --legacy-peer-deps --no-audit --no-fund @forge/resolver @forge/api
+     - name: Install App Dependencies & Forge CLI
+     run: |
+       npm install --legacy-peer-deps
+       npm install --no-save --legacy-peer-deps @forge/resolver @forge/api @forge/bridge
+       npm install -g @forge/cli
 
-      - name: Configure Forge Settings
-        run: |
-          forge settings set usage-analytics true
-          forge settings set non-interactive on
+   - name: Build React Custom UI Bundle
+     run: |
+       npm run build -- --base=./
 
-      - name: Prepare Forge Custom UI Bundle
-        run: |
-          mkdir -p dist
-          cat << 'EOF' > dist/index.html
-          <!DOCTYPE html>
-          <html lang="en">
-          <head>
-            <meta charset="UTF-8">
-            <meta name="viewport" content="width=device-width, initial-scale=1.0">
-            <title>ScopeGuard AI Sentinel</title>
-            <style>
-              html, body { margin: 0; padding: 0; width: 100%; height: 100vh; overflow: hidden; background: #091E42; }
-              iframe { width: 100%; height: 100%; border: none; }
-            </style>
-          </head>
-          <body>
-            <iframe src="https://credit-compass-launchpad.lovable.app" title="ScopeGuard AI Sentinel" allow="clipboard-write"></iframe>
-          </body>
-          </html>
-          EOF
+   - name: Configure Forge Settings
+     run: |
+       forge settings set usage-analytics true
+       forge settings set non-interactive on
 
       - name: Setup Developer Space & Register App Automatically
         run: |
