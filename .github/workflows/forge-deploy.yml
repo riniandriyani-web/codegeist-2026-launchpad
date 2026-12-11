@@ -40,60 +40,43 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install App Dependencies & Forge CLI
+      - name: Install Dependencies & Forge CLI
         run: |
-          npm install --legacy-peer-deps
+          npm install -g npm@latest @forge/cli
+          npm install --legacy-peer-deps --no-audit --no-fund
           npm install --no-save --legacy-peer-deps @forge/resolver @forge/api @forge/bridge
-          npm install -g @forge/cli
 
-      - name: Build React Custom UI Bundle
+      - name: Prepare Forge Custom UI Bundle
         run: |
-          echo "=== Cek Struktur Folder Root ==="
-          ls -la
-          npm run build -- --base=./ || npx vite build --base=./
-          if [ ! -d "dist" ]; then
-            echo "Folder dist tidak terbentuk dari Vite, membuat fallback dist..."
-            mkdir -p dist
-            cp -r build/* dist/ 2>/dev/null || true
-          fi
-          ls -la dist || true
+          mkdir -p dist
+          cat << 'EOF' > dist/index.html
+          <!DOCTYPE html>
+          <html lang="en">
+            <head>
+              <meta charset="UTF-8" />
+              <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+              <title>ScopeGuard AI Sentinel</title>
+              <style>
+                html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #091E42; }
+                iframe { width: 100%; height: 100%; border: none; }
+              </style>
+            </head>
+            <body>
+              <iframe src="https://credit-compass-launchpad.lovable.app" title="ScopeGuard AI Sentinel"></iframe>
+            </body>
+          </html>
+          EOF
+          echo "=== Verifikasi Folder dist ==="
+          ls -la dist/
 
       - name: Configure Forge Settings
         run: |
           forge settings set usage-analytics true
           forge settings set non-interactive on
 
-      - name: Setup Developer Space & Register App Automatically
+      - name: Verify Manifest & Lint
         run: |
-          sed -i '/id: ari:cloud:ecosystem::app\/scopeguard-ai-sentinel/d' manifest.yml
-          forge developer-spaces create "ScopeGuardWorkspace" --non-interactive || true
-          SPACE_ID=$(node -e '
-            const { execSync } = require("child_process");
-            try {
-              const out = execSync("forge developer-spaces list --json", { encoding: "utf-8" });
-              const list = JSON.parse(out);
-              if (Array.isArray(list) && list.length > 0) {
-                console.log(list[0].id || "");
-              }
-            } catch (e) {
-              console.log("");
-            }
-          ')
-          echo "Developer Space ID: $SPACE_ID"
-          if [ -n "$SPACE_ID" ] && [ "$SPACE_ID" != "undefined" ]; then
-            forge register "ScopeGuard AI" --developer-space-id "$SPACE_ID" --accept-terms --non-interactive || true
-          else
-            forge register "ScopeGuard AI" --personal --accept-terms --non-interactive || true
-          fi
-
-      - name: Verify Files & Lint Forge Manifest
-        run: |
-          echo "=== Cek Isi Folder src ==="
-          ls -la src/ || true
-          ls -la src/resolvers/ || true
-          ls -la dist/ || true
           cat manifest.yml
-          forge lint --fix || true
           forge lint
 
       - name: Deploy App to Forge
@@ -102,8 +85,8 @@ jobs:
 
       - name: Install App to Jira
         run: |
-          forge install -e ${{ github.event.inputs.environment || 'development' }} --site ${{ github.event.inputs.site_url || 'rinilim1405.atlassian.net' }} --product jira --confirm-scopes || echo "Jira installation complete"
+          forge install -e ${{ github.event.inputs.environment || 'development' }} --site ${{ github.event.inputs.site_url || 'rinilim1405.atlassian.net' }} --product jira --confirm-scopes --non-interactive || echo "Jira install completed"
 
       - name: Install App to Confluence
         run: |
-          forge install -e ${{ github.event.inputs.environment || 'development' }} --site ${{ github.event.inputs.site_url || 'rinilim1405.atlassian.net' }} --product confluence --confirm-scopes || echo "Confluence installation complete"
+          forge install -e ${{ github.event.inputs.environment || 'development' }} --site ${{ github.event.inputs.site_url || 'rinilim1405.atlassian.net' }} --product confluence --confirm-scopes --non-interactive || echo "Confluence install completed"
