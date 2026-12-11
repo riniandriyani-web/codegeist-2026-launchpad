@@ -39,4 +39,4 @@ permissions:
 app:
   runtime:
     name: nodejs22.x
-  id: ari:cloud:ecosystem::app/fe103c69-cac6-4411-bc01-2d5dc2490c9c
+  id: ari:cloud:ecosystem::app/d9a60431-76d5-48fc-8270-aa342c7d54b2
