@@ -75,7 +75,12 @@ const defaultDeliverables: Deliverable[] = [
   { id: "D-06", name: "Admin enablement", details: "2 training sessions · handover documentation" },
 ];
 
-const sampleScenarios: Record<string, string> = {
+const sampleScenarios: {
+  urgent: string;
+  api: string;
+  aiAgent: string;
+  meeting: string;
+} = {
   urgent: "Following our steering meeting, we'd like to add a one-click bulk export for all subsidiary reports. Please include Excel and CSV formats, plus a new custom field for regional tax identifiers. Ideally, this can ship in the current sprint alongside the agreed ERP rollout without expanding budget.",
   api: "Can your team update the integration to support our new vendor third-party API? The documentation is still being finalized, but the change should be backward compatible. We'd like this included in the original delivery timeline.",
   aiAgent: "Hackathon Brief Update (2026): We want an autonomous LLM coding & summary agent running on every Jira issue comment. It should summarize changes in real-time, generate automated change logs, and make prompt calls for 1,000 monthly tickets.",
