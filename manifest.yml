@@ -21,7 +21,7 @@ modules:
       function: scopeguard-resolver
   function:
     - key: scopeguard-resolver
-      handler: src/resolvers/index.handler
+      handler: resolvers/index.handler
 
 resources:
   - key: main
@@ -39,4 +39,4 @@ permissions:
 app:
   runtime:
     name: nodejs22.x
-  id: ari:cloud:ecosystem::app/scopeguard-ai-sentinel
+  id: ari:cloud:ecosystem::app/fe103c69-cac6-4411-bc01-2d5dc2490c9c
