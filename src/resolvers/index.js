@@ -1,23 +1,32 @@
 import Resolver from '@forge/resolver';
-import api, { route, storage } from '@forge/api';
+import api, { route } from '@forge/api';
 
 const resolver = new Resolver();
 
+// Cache Baseline Vault di backend Forge
+let baselineVault = [];
+
 // Mengambil komentar tiket Jira secara live
 resolver.define('getIssueComments', async (req) => {
-  const issueKey = req.context.extension.issue.key;
-  const res = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/comment`);
-  const data = await res.json();
-  return data.comments || [];
+  try {
+    const issueKey = req.context?.extension?.issue?.key;
+    if (!issueKey) return [];
+    const res = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/comment`);
+    const data = await res.json();
+    return data.comments || [];
+  } catch (err) {
+    console.error('Error fetching Jira comments:', err);
+    return [];
+  }
 });
 
-// Menyimpan dan mengambil SOW Baseline di Forge Storage
+// Menyimpan dan mengambil SOW Baseline
 resolver.define('getBaselineVault', async () => {
-  return (await storage.get('scopeguard_baseline')) || [];
+  return baselineVault;
 });
 
 resolver.define('saveBaselineVault', async ({ payload }) => {
-  await storage.set('scopeguard_baseline', payload);
+  baselineVault = payload || [];
   return { success: true };
 });
 
